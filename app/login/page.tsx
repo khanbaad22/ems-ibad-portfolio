@@ -23,7 +23,10 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  async function signIn(credentials: { email: string; password: string }) {
+  async function signIn(
+    credentials: { email: string; password: string },
+    demoRole?: keyof typeof demoAccounts
+  ) {
     setSubmitting(true)
     setError(null)
 
@@ -62,6 +65,24 @@ export default function LoginPage() {
         return
       }
 
+      if (demoRole) {
+        if (profile.role !== demoRole) {
+          setError(`The configured ${demoRole} demo account does not have the expected role.`)
+          return
+        }
+
+        const demoResponse = await fetch('/api/demo-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: profile.role }),
+        })
+        const demoResult = await demoResponse.json() as { error?: string }
+        if (!demoResponse.ok) {
+          setError(demoResult.error ?? 'Unable to start the demo session.')
+          return
+        }
+      }
+
       router.replace(profile.role === 'admin' ? '/' : '/leaves')
       router.refresh()
     } catch (signInError) {
@@ -82,7 +103,7 @@ export default function LoginPage() {
       return
     }
 
-    void signIn({ email: credentials.email, password: credentials.password })
+    void signIn({ email: credentials.email, password: credentials.password }, role)
   }
 
   return (
@@ -161,7 +182,7 @@ export default function LoginPage() {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => startDemo('admin')}
+              onClick={() => signInDemo('admin')}
               className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
             >
               Administrator demo
@@ -169,7 +190,7 @@ export default function LoginPage() {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => startDemo('employee')}
+              onClick={() => signInDemo('employee')}
               className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
             >
               Employee demo
@@ -182,15 +203,4 @@ export default function LoginPage() {
       </section>
     </main>
   )
-}
-async function startDemo(role: 'admin' | 'employee') {
-  const res = await fetch('/api/demo-login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role }),
-  });
-
-  if (res.ok) {
-    window.location.href = '/';
-  }
 }
