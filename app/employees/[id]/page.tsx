@@ -2,8 +2,6 @@ import { notFound } from 'next/navigation'
 import { requireUser } from '@/lib/supabase/auth'
 import EmployeeProfile from './employee-profile'
 
-export const instant = false
-
 export default async function EmployeeProfileRoute({
   params,
 }: {

@@ -2,8 +2,6 @@ import { requireUser } from '@/lib/supabase/auth'
 import { cookies } from 'next/headers'
 import { Users, CalendarClock, CheckCircle2, ClipboardList } from 'lucide-react'
 
-export const instant = false
-
 const actionLabels: Record<string, string> = {
   ADDED_EMPLOYEE: 'Employee added',
   UPDATED_EMPLOYEE: 'Employee updated',

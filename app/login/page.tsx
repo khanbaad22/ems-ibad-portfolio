@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
 const demoAccounts = {
@@ -17,7 +16,6 @@ const demoAccounts = {
 
 export default function LoginPage() {
   const supabase = useMemo(() => createClient(), [])
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -31,7 +29,7 @@ export default function LoginPage() {
     setError(null)
 
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({
+      const { data: { user }, error: signInError } = await supabase.auth.signInWithPassword({
         email: credentials.email,
         password: credentials.password,
       })
@@ -41,9 +39,8 @@ export default function LoginPage() {
         return
       }
 
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
-      if (userError || !user) {
-        setError(userError?.message ?? 'Could not verify the signed-in account.')
+      if (!user) {
+        setError('Could not verify the signed-in account.')
         return
       }
 
@@ -83,8 +80,7 @@ export default function LoginPage() {
         }
       }
 
-      router.replace(profile.role === 'admin' ? '/' : '/leaves')
-      router.refresh()
+      window.location.replace(profile.role === 'admin' ? '/' : '/leaves')
     } catch (signInError) {
       setError(
         signInError instanceof Error

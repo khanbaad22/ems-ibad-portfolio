@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { CalendarDays, LayoutDashboard, LogIn, LogOut, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import type { User } from '@supabase/supabase-js'
 
 type Role = 'admin' | 'employee'
 type Identity = { email: string | null; role: Role | null; employeeId: string | null }
@@ -22,7 +23,6 @@ const loggedOutNavItems = [
 export function Navbar() {
   const supabase = useMemo(() => createClient(), [])
   const pathname = usePathname()
-  const router = useRouter()
   const [identity, setIdentity] = useState<Identity | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [authError, setAuthError] = useState<string | null>(null)
@@ -30,18 +30,10 @@ export function Navbar() {
   useEffect(() => {
     let active = true
 
-    async function loadIdentity() {
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
+    async function loadIdentity(user: User | null) {
       if (!active) return
 
-      if (userError && userError.name !== 'AuthSessionMissingError') {
-        setAuthError(userError.message)
-        setIdentity(null)
-        setAuthLoading(false)
-        return
-      }
-
-      if (userError?.name === 'AuthSessionMissingError' || !user) {
+      if (!user) {
         setAuthError(null)
         setIdentity(null)
         setAuthLoading(false)
@@ -74,10 +66,9 @@ export function Navbar() {
       setAuthLoading(false)
     }
 
-    void loadIdentity()
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       window.setTimeout(() => {
-        void loadIdentity()
+        void loadIdentity(session?.user ?? null)
       }, 0)
     })
 
@@ -96,8 +87,7 @@ export function Navbar() {
     }
 
     setIdentity(null)
-    router.replace('/login')
-    router.refresh()
+    window.location.replace('/login')
   }
 
   const navItems = identity?.role === 'admin'
