@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation'
 import { requireUser } from '@/lib/supabase/auth'
-import { cookies } from 'next/headers'
 import EmployeeProfile from './employee-profile'
 
 export const instant = false
@@ -20,7 +19,5 @@ export default async function EmployeeProfileRoute({
     notFound()
   }
 
-  const cookieStore = await cookies()
-  const sessionId = cookieStore.get('demo_session_id')?.value ?? ''
-  return <EmployeeProfile employeeId={id} isAdmin={role === 'admin'} demoSessionId={sessionId} />
+  return <EmployeeProfile employeeId={id} isAdmin={role === 'admin'} />
 }

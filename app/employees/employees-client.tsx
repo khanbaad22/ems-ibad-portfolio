@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
 import { Search, UserPlus, Pencil, X } from 'lucide-react'
 
 type Employee = {
@@ -31,9 +30,7 @@ const emptyForm = {
   hire_date: '',
 }
 
-export default function EmployeesPage({ demoSessionId }: { demoSessionId: string | null }) {
-  const supabase = useMemo(() => createClient(), [])
-
+export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -49,17 +46,14 @@ export default function EmployeesPage({ demoSessionId }: { demoSessionId: string
 
   const loadEmployees = useCallback(async () => {
     try {
-      const { data, error: fetchError } = await supabase
-        .from('employees')
-        .select('id, full_name, email, department, role, status, hire_date')
-        .eq('demo_session_id', demoSessionId ?? '')
-        .order('full_name', { ascending: true })
+      const response = await fetch('/api/demo-data/employees')
+      const result = await response.json() as { data?: Employee[]; error?: string }
 
       setError(null)
-      if (fetchError) {
-        setError(fetchError.message)
+      if (!response.ok) {
+        setError(result.error ?? 'Unable to load employee records.')
       } else {
-        setEmployees((data as Employee[]) ?? [])
+        setEmployees(result.data ?? [])
       }
     } catch (fetchError) {
       setError(
@@ -70,7 +64,7 @@ export default function EmployeesPage({ demoSessionId }: { demoSessionId: string
     } finally {
       setLoading(false)
     }
-  }, [demoSessionId, supabase])
+  }, [])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -133,60 +127,35 @@ export default function EmployeesPage({ demoSessionId }: { demoSessionId: string
     e.preventDefault()
     setSaving(true)
     setError(null)
-    if (!demoSessionId) {
-      setError('Your demo session has expired. Start a new demo session to continue.')
+    let response: Response
+    try {
+      response = await fetch('/api/demo-data/employees', {
+        method: editingId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editingId ? { id: editingId, employee: form } : form),
+      })
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Unable to save the employee.')
       setSaving(false)
       return
     }
 
-    let targetId: string
-
-    if (editingId) {
-      const { error: updateError } = await supabase
-        .from('employees')
-        .update(form)
-        .eq('id', editingId)
-        .eq('demo_session_id', demoSessionId)
-
-      if (updateError) {
-        setError(updateError.message)
-        setSaving(false)
-        return
-      }
-
-      targetId = editingId
-    } else {
-      const { data: insertedEmployee, error: insertError } = await supabase
-        .from('employees')
-        .insert({ ...form, demo_session_id: demoSessionId })
-        .select('id')
-        .single()
-
-      if (insertError || !insertedEmployee) {
-        setError(insertError?.message ?? 'The employee record was not returned after saving.')
-        setSaving(false)
-        return
-      }
-
-      targetId = insertedEmployee.id
+    const result = await response.json() as {
+      data?: { id: string }
+      error?: string
+      auditError?: string | null
     }
-
-    const { error: auditError } = await supabase.from('audit_logs').insert({
-      actor_name: 'Admin',
-      action: editingId ? 'UPDATED_EMPLOYEE' : 'ADDED_EMPLOYEE',
-      target_table: 'employees',
-      target_id: targetId,
-      demo_session_id: demoSessionId,
-      details: editingId
-        ? `Updated ${form.full_name} (${form.status})`
-        : `Added ${form.full_name} to ${form.department}`,
-    })
+    if (!response.ok || !result.data) {
+      setError(result.error ?? 'The employee record was not returned after saving.')
+      setSaving(false)
+      return
+    }
 
     setSaving(false)
     setModalOpen(false)
     await loadEmployees()
-    if (auditError) {
-      setError(`Employee saved, but its audit entry could not be recorded: ${auditError.message}`)
+    if (result.auditError) {
+      setError(`Employee saved, but its audit entry could not be recorded: ${result.auditError}`)
     }
   }
 

@@ -1,7 +1,6 @@
 'use client'
 
 import { startTransition, useCallback, useEffect, useMemo, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import { CalendarPlus, Check, X } from 'lucide-react'
 
 type EmployeeOption = {
@@ -23,9 +22,7 @@ type LeaveRequest = {
   created_at?: string
 }
 
-export default function LeavesPage({ demoSessionId }: { demoSessionId: string | null }) {
-  const supabase = useMemo(() => createClient(), [])
-
+export default function LeavesPage() {
   const [employees, setEmployees] = useState<EmployeeOption[]>([])
   const [requests, setRequests] = useState<LeaveRequest[]>([])
   const [loading, setLoading] = useState(true)
@@ -44,57 +41,36 @@ export default function LeavesPage({ demoSessionId }: { demoSessionId: string | 
   })
 
   const loadData = useCallback(async () => {
-    const { data: { user }, error: userError } = await supabase.auth.getUser()
-    if (userError || !user) {
-      setError(userError?.message ?? 'Sign in to view time-off requests.')
-      setLoading(false)
-      return
-    }
-
     setLoading(true)
     setError(null)
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('user_id', user.id)
-      .maybeSingle()
+    try {
+      const response = await fetch('/api/demo-data/leaves')
+      const result = await response.json() as {
+        role?: 'admin' | 'employee'
+        employees?: EmployeeOption[]
+        requests?: LeaveRequest[]
+        error?: string
+      }
 
-    if (profileError || !profile || (profile.role !== 'admin' && profile.role !== 'employee')) {
-      setError(profileError?.message ?? 'Your account has no assigned application role. Contact an administrator.')
+      if (!response.ok) {
+        setError(result.error ?? 'Unable to load employee and time-off data.')
+      } else {
+        const empList = result.employees ?? []
+        setIsAdmin(result.role === 'admin')
+        setEmployees(empList)
+        setRequests(result.requests ?? [])
+        setForm((prev) =>
+          prev.employee_id || empList.length === 0
+            ? prev
+            : { ...prev, employee_id: empList[0].id }
+        )
+      }
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Unable to load time-off data.')
+    } finally {
       setLoading(false)
-      return
     }
-    setIsAdmin(profile.role === 'admin')
-
-    const [{ data: empData, error: empErr }, { data: reqData, error: reqErr }] =
-      await Promise.all([
-        supabase
-          .from('employees')
-          .select('id, full_name, department')
-          .eq('demo_session_id', demoSessionId ?? '')
-          .order('full_name', { ascending: true }),
-        supabase
-          .from('leave_requests')
-          .select('id, employee_id, leave_type, start_date, end_date, reason, status, created_at')
-          .eq('demo_session_id', demoSessionId ?? '')
-          .order('created_at', { ascending: false }),
-      ])
-
-    if (empErr || reqErr) {
-      setError(empErr?.message || reqErr?.message || 'Unable to load employee and time-off data.')
-    } else {
-      const empList = (empData as EmployeeOption[]) ?? []
-      setEmployees(empList)
-      setRequests((reqData as LeaveRequest[]) ?? [])
-      setForm((prev) =>
-        prev.employee_id || empList.length === 0
-          ? prev
-          : { ...prev, employee_id: empList[0].id }
-      )
-    }
-
-    setLoading(false)
-  }, [demoSessionId, supabase])
+  }, [])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -145,50 +121,46 @@ export default function LeavesPage({ demoSessionId }: { demoSessionId: string | 
       setError('The end date must be on or after the start date.')
       return
     }
-    if (!demoSessionId) {
-      setError('Your demo session has expired. Start a new demo session to continue.')
-      return
-    }
-
     setSubmitting(true)
     setError(null)
 
-    const { data: createdRequest, error: insertError } = await supabase
-      .from('leave_requests')
-      .insert({
-        employee_id: form.employee_id,
-        leave_type: form.leave_type,
-        start_date: form.start_date,
-        end_date: form.end_date,
-        reason: form.reason.trim() || null,
-        status: 'pending',
-        demo_session_id: demoSessionId,
+    let response: Response
+    try {
+      response = await fetch('/api/demo-data/leaves', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employee_id: form.employee_id,
+          leave_type: form.leave_type,
+          start_date: form.start_date,
+          end_date: form.end_date,
+          reason: form.reason.trim() || null,
+        }),
       })
-      .select('id')
-      .single()
-
-    if (insertError || !createdRequest) {
-      setError(insertError?.message ?? 'The time-off request was not returned after saving.')
+    } catch (insertError) {
+      setError(insertError instanceof Error ? insertError.message : 'Unable to submit the request.')
       setSubmitting(false)
       return
     }
 
-    const empName = employeeMap.get(form.employee_id)?.full_name ?? 'Employee'
-    const { error: auditError } = await supabase.from('audit_logs').insert({
-      actor_name: empName,
-      action: 'REQUESTED_LEAVE',
-      target_table: 'leave_requests',
-      target_id: createdRequest.id,
-      demo_session_id: demoSessionId,
-      details: `${form.leave_type} leave from ${form.start_date} to ${form.end_date}`,
-    })
+    const result = await response.json() as {
+      data?: { id: string }
+      error?: string
+      auditError?: string | null
+    }
+
+    if (!response.ok || !result.data) {
+      setError(result.error ?? 'The time-off request was not returned after saving.')
+      setSubmitting(false)
+      return
+    }
 
     setForm((prev) => ({ ...prev, reason: '' }))
     setConfirmOpen(false)
     setSubmitting(false)
     await loadData()
-    if (auditError) {
-      setError(`Request submitted, but its audit entry could not be recorded: ${auditError.message}`)
+    if (result.auditError) {
+      setError(`Request submitted, but its audit entry could not be recorded: ${result.auditError}`)
     }
   }
 
@@ -197,53 +169,36 @@ export default function LeavesPage({ demoSessionId }: { demoSessionId: string | 
       setError('Only administrators can make approval decisions.')
       return
     }
-    if (!demoSessionId) {
-      setError('Your demo session has expired. Start a new demo session to continue.')
-      return
-    }
-
     setError(null)
 
-    const { error: updateError } = await supabase
-      .from('leave_requests')
-      .update({ status: nextStatus })
-      .eq('id', req.id)
-      .eq('demo_session_id', demoSessionId)
-
-    if (updateError) {
-      setError(updateError.message)
+    let response: Response
+    try {
+      response = await fetch('/api/demo-data/leaves', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: req.id, status: nextStatus }),
+      })
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Unable to update the request.')
       return
     }
 
-    let followUpError: string | null = null
-    if (nextStatus === 'approved') {
-      const { error: employeeUpdateError } = await supabase
-        .from('employees')
-        .update({ status: 'on_leave' })
-        .eq('id', req.employee_id)
-        .eq('demo_session_id', demoSessionId)
-
-      if (employeeUpdateError) {
-        followUpError = `Employee status could not be updated: ${employeeUpdateError.message}`
-      }
+    const result = await response.json() as {
+      error?: string
+      followUpError?: string | null
+      auditError?: string | null
+    }
+    if (!response.ok) {
+      setError(result.error ?? 'Unable to update the request.')
+      return
     }
 
-    const empName = employeeMap.get(req.employee_id)?.full_name ?? 'Employee'
-    const { error: auditError } = await supabase.from('audit_logs').insert({
-      actor_name: 'Admin',
-      action: nextStatus === 'approved' ? 'APPROVED_LEAVE' : 'REJECTED_LEAVE',
-      target_table: 'leave_requests',
-      target_id: req.id,
-      demo_session_id: demoSessionId,
-      details: `${nextStatus} ${req.leave_type ?? 'unspecified'} leave for ${empName}`,
-    })
-
     await loadData()
-    if (followUpError || auditError) {
+    if (result.followUpError || result.auditError) {
       setError(
         [
-          followUpError,
-          auditError ? `Audit entry could not be recorded: ${auditError.message}` : null,
+          result.followUpError,
+          result.auditError ? `Audit entry could not be recorded: ${result.auditError}` : null,
         ]
           .filter(Boolean)
           .join(' ')

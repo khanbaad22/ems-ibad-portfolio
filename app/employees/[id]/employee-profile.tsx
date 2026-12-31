@@ -90,11 +90,9 @@ function formatAuditAction(action: string) {
 export default function EmployeeProfile({
   employeeId,
   isAdmin,
-  demoSessionId,
 }: {
   employeeId: string
   isAdmin: boolean
-  demoSessionId: string
 }) {
   const supabase = useMemo(() => createClient(), [])
   const [employee, setEmployee] = useState<Employee | null>(null)
@@ -121,23 +119,11 @@ export default function EmployeeProfile({
 
     try {
       const [
-        { data: employeeData, error: employeeError },
-        { data: leaveData, error: leaveError },
+        profileResponse,
         { data: reviewData, error: reviewError },
         { data: compensationData, error: compensationError },
       ] = await Promise.all([
-        supabase
-          .from('employees')
-          .select('id, full_name, email, department, role, status, hire_date')
-          .eq('id', employeeId)
-          .eq('demo_session_id', demoSessionId)
-          .maybeSingle(),
-        supabase
-          .from('leave_requests')
-          .select('id, leave_type, start_date, end_date, reason, status, created_at')
-          .eq('employee_id', employeeId)
-          .eq('demo_session_id', demoSessionId)
-          .order('created_at', { ascending: false }),
+        fetch(`/api/demo-data/employees/${employeeId}`),
         supabase
           .from('performance_reviews')
           .select('id, review_date, rating, summary')
@@ -150,33 +136,27 @@ export default function EmployeeProfile({
           .order('effective_date', { ascending: false }),
       ])
 
-      if (employeeError) throw new Error(`Could not load employee: ${employeeError.message}`)
+      const profileResult = await profileResponse.json() as {
+        employee?: Employee
+        leaveRequests?: LeaveRequest[]
+        auditLogs?: AuditLog[]
+        error?: string
+      }
+      if (!profileResponse.ok) {
+        throw new Error(profileResult.error ?? 'Could not load employee profile.')
+      }
+      const employeeData = profileResult.employee
       if (!employeeData) throw new Error('Employee profile not found.')
-      if (leaveError) throw new Error(`Could not load time-off requests: ${leaveError.message}`)
       if (reviewError) throw new Error(`Could not load performance reviews: ${reviewError.message}`)
       if (compensationError) {
         throw new Error(`Could not load compensation history: ${compensationError.message}`)
       }
 
-      let auditLogData: AuditLog[] = []
-      if (leaveData?.length) {
-        const { data, error: auditError } = await supabase
-          .from('audit_logs')
-          .select('id, action, actor_name, details, created_at')
-          .eq('demo_session_id', demoSessionId)
-          .eq('target_table', 'leave_requests')
-          .in('target_id', leaveData.map((request) => request.id))
-          .order('created_at', { ascending: false })
-
-        if (auditError) throw new Error(`Could not load activity log: ${auditError.message}`)
-        auditLogData = data ?? []
-      }
-
       setEmployee(employeeData)
-      setLeaveRequests(leaveData ?? [])
+      setLeaveRequests(profileResult.leaveRequests ?? [])
       setReviews(reviewData ?? [])
       setCompensation(compensationData ?? [])
-      setAuditLogs(auditLogData)
+      setAuditLogs(profileResult.auditLogs ?? [])
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -186,7 +166,7 @@ export default function EmployeeProfile({
     } finally {
       setLoading(false)
     }
-  }, [demoSessionId, employeeId, supabase])
+  }, [employeeId, supabase])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {

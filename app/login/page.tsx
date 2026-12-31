@@ -65,12 +65,12 @@ export default function LoginPage() {
         return
       }
 
-      if (demoRole) {
-        if (profile.role !== demoRole) {
-          setError(`The configured ${demoRole} demo account does not have the expected role.`)
-          return
-        }
+      if (demoRole && profile.role !== demoRole) {
+        setError(`The configured ${demoRole} demo account does not have the expected role.`)
+        return
+      }
 
+      if (demoRole) {
         const demoResponse = await fetch('/api/demo-login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
