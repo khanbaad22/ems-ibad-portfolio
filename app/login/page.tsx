@@ -161,7 +161,7 @@ export default function LoginPage() {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => signInDemo('admin')}
+              onClick={() => startDemo('admin')}
               className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
             >
               Administrator demo
@@ -169,17 +169,28 @@ export default function LoginPage() {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => signInDemo('employee')}
+              onClick={() => startDemo('employee')}
               className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
             >
               Employee demo
             </button>
           </div>
           <p className="text-xs leading-5 text-slate-500">
-            Demo accounts are shared and may change sample records. Do not enter real employee information.
+            Each demo opens an isolated temporary session that auto-resets after 30 minutes. Do not enter real employee information.
           </p>
         </div>
       </section>
     </main>
   )
+}
+async function startDemo(role: 'admin' | 'employee') {
+  const res = await fetch('/api/demo-login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role }),
+  });
+
+  if (res.ok) {
+    window.location.href = '/';
+  }
 }

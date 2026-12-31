@@ -23,7 +23,7 @@ type LeaveRequest = {
   created_at?: string
 }
 
-export default function LeavesPage() {
+export default function LeavesPage({ demoSessionId }: { demoSessionId: string | null }) {
   const supabase = useMemo(() => createClient(), [])
 
   const [employees, setEmployees] = useState<EmployeeOption[]>([])
@@ -71,10 +71,12 @@ export default function LeavesPage() {
         supabase
           .from('employees')
           .select('id, full_name, department')
+          .eq('demo_session_id', demoSessionId ?? '')
           .order('full_name', { ascending: true }),
         supabase
           .from('leave_requests')
           .select('id, employee_id, leave_type, start_date, end_date, reason, status, created_at')
+          .eq('demo_session_id', demoSessionId ?? '')
           .order('created_at', { ascending: false }),
       ])
 
@@ -92,7 +94,7 @@ export default function LeavesPage() {
     }
 
     setLoading(false)
-  }, [supabase])
+  }, [demoSessionId, supabase])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -143,6 +145,10 @@ export default function LeavesPage() {
       setError('The end date must be on or after the start date.')
       return
     }
+    if (!demoSessionId) {
+      setError('Your demo session has expired. Start a new demo session to continue.')
+      return
+    }
 
     setSubmitting(true)
     setError(null)
@@ -156,6 +162,7 @@ export default function LeavesPage() {
         end_date: form.end_date,
         reason: form.reason.trim() || null,
         status: 'pending',
+        demo_session_id: demoSessionId,
       })
       .select('id')
       .single()
@@ -172,6 +179,7 @@ export default function LeavesPage() {
       action: 'REQUESTED_LEAVE',
       target_table: 'leave_requests',
       target_id: createdRequest.id,
+      demo_session_id: demoSessionId,
       details: `${form.leave_type} leave from ${form.start_date} to ${form.end_date}`,
     })
 
@@ -189,6 +197,10 @@ export default function LeavesPage() {
       setError('Only administrators can make approval decisions.')
       return
     }
+    if (!demoSessionId) {
+      setError('Your demo session has expired. Start a new demo session to continue.')
+      return
+    }
 
     setError(null)
 
@@ -196,6 +208,7 @@ export default function LeavesPage() {
       .from('leave_requests')
       .update({ status: nextStatus })
       .eq('id', req.id)
+      .eq('demo_session_id', demoSessionId)
 
     if (updateError) {
       setError(updateError.message)
@@ -208,6 +221,7 @@ export default function LeavesPage() {
         .from('employees')
         .update({ status: 'on_leave' })
         .eq('id', req.employee_id)
+        .eq('demo_session_id', demoSessionId)
 
       if (employeeUpdateError) {
         followUpError = `Employee status could not be updated: ${employeeUpdateError.message}`
@@ -220,6 +234,7 @@ export default function LeavesPage() {
       action: nextStatus === 'approved' ? 'APPROVED_LEAVE' : 'REJECTED_LEAVE',
       target_table: 'leave_requests',
       target_id: req.id,
+      demo_session_id: demoSessionId,
       details: `${nextStatus} ${req.leave_type ?? 'unspecified'} leave for ${empName}`,
     })
 

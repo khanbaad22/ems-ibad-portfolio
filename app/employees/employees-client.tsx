@@ -31,7 +31,7 @@ const emptyForm = {
   hire_date: '',
 }
 
-export default function EmployeesPage() {
+export default function EmployeesPage({ demoSessionId }: { demoSessionId: string | null }) {
   const supabase = useMemo(() => createClient(), [])
 
   const [employees, setEmployees] = useState<Employee[]>([])
@@ -52,6 +52,7 @@ export default function EmployeesPage() {
       const { data, error: fetchError } = await supabase
         .from('employees')
         .select('id, full_name, email, department, role, status, hire_date')
+        .eq('demo_session_id', demoSessionId ?? '')
         .order('full_name', { ascending: true })
 
       setError(null)
@@ -69,7 +70,7 @@ export default function EmployeesPage() {
     } finally {
       setLoading(false)
     }
-  }, [supabase])
+  }, [demoSessionId, supabase])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -132,6 +133,12 @@ export default function EmployeesPage() {
     e.preventDefault()
     setSaving(true)
     setError(null)
+    if (!demoSessionId) {
+      setError('Your demo session has expired. Start a new demo session to continue.')
+      setSaving(false)
+      return
+    }
+
     let targetId: string
 
     if (editingId) {
@@ -139,6 +146,7 @@ export default function EmployeesPage() {
         .from('employees')
         .update(form)
         .eq('id', editingId)
+        .eq('demo_session_id', demoSessionId)
 
       if (updateError) {
         setError(updateError.message)
@@ -150,7 +158,7 @@ export default function EmployeesPage() {
     } else {
       const { data: insertedEmployee, error: insertError } = await supabase
         .from('employees')
-        .insert(form)
+        .insert({ ...form, demo_session_id: demoSessionId })
         .select('id')
         .single()
 
@@ -168,6 +176,7 @@ export default function EmployeesPage() {
       action: editingId ? 'UPDATED_EMPLOYEE' : 'ADDED_EMPLOYEE',
       target_table: 'employees',
       target_id: targetId,
+      demo_session_id: demoSessionId,
       details: editingId
         ? `Updated ${form.full_name} (${form.status})`
         : `Added ${form.full_name} to ${form.department}`,

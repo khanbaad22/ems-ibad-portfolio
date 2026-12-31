@@ -90,9 +90,11 @@ function formatAuditAction(action: string) {
 export default function EmployeeProfile({
   employeeId,
   isAdmin,
+  demoSessionId,
 }: {
   employeeId: string
   isAdmin: boolean
+  demoSessionId: string
 }) {
   const supabase = useMemo(() => createClient(), [])
   const [employee, setEmployee] = useState<Employee | null>(null)
@@ -128,11 +130,13 @@ export default function EmployeeProfile({
           .from('employees')
           .select('id, full_name, email, department, role, status, hire_date')
           .eq('id', employeeId)
+          .eq('demo_session_id', demoSessionId)
           .maybeSingle(),
         supabase
           .from('leave_requests')
           .select('id, leave_type, start_date, end_date, reason, status, created_at')
           .eq('employee_id', employeeId)
+          .eq('demo_session_id', demoSessionId)
           .order('created_at', { ascending: false }),
         supabase
           .from('performance_reviews')
@@ -159,6 +163,7 @@ export default function EmployeeProfile({
         const { data, error: auditError } = await supabase
           .from('audit_logs')
           .select('id, action, actor_name, details, created_at')
+          .eq('demo_session_id', demoSessionId)
           .eq('target_table', 'leave_requests')
           .in('target_id', leaveData.map((request) => request.id))
           .order('created_at', { ascending: false })
@@ -181,7 +186,7 @@ export default function EmployeeProfile({
     } finally {
       setLoading(false)
     }
-  }, [employeeId, supabase])
+  }, [demoSessionId, employeeId, supabase])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {

@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/supabase/auth'
+import { cookies } from 'next/headers'
 import { Users, CalendarClock, CheckCircle2, ClipboardList } from 'lucide-react'
 
 export const instant = false
@@ -38,6 +39,8 @@ function formatActivityDetails(details: string) {
 
 export default async function DashboardPage() {
   const { supabase } = await requireUser('admin')
+  const cookieStore = await cookies()
+  const sessionId = cookieStore.get('demo_session_id')?.value ?? ''
 
   // Fetch counts and latest audit logs in parallel
   const [
@@ -46,18 +49,24 @@ export default async function DashboardPage() {
     { count: pendingLeaves },
     { data: auditLogs },
   ] = await Promise.all([
-    supabase.from('employees').select('*', { count: 'exact', head: true }),
     supabase
       .from('employees')
       .select('*', { count: 'exact', head: true })
+      .eq('demo_session_id', sessionId),
+    supabase
+      .from('employees')
+      .select('*', { count: 'exact', head: true })
+      .eq('demo_session_id', sessionId)
       .eq('status', 'on_leave'),
     supabase
       .from('leave_requests')
       .select('*', { count: 'exact', head: true })
+      .eq('demo_session_id', sessionId)
       .eq('status', 'pending'),
     supabase
       .from('audit_logs')
       .select('*')
+      .eq('demo_session_id', sessionId)
       .order('created_at', { ascending: false })
       .limit(5),
   ])
